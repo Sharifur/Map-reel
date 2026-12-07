@@ -1,15 +1,24 @@
-"use client";
+import EditorLoader from "./EditorLoader";
+import SeoContent from "@/components/SeoContent";
+import { SITE } from "@/lib/site";
 
-import dynamic from "next/dynamic";
-
-// The editor uses WebGL and browser video APIs, so it only renders in the browser
-const Editor = dynamic(() => import("@/components/Editor"), {
-  ssr: false,
-  loading: () => (
-    <div className="grid h-dvh place-items-center bg-[#efece6] text-sm text-stone-500">Loading editor…</div>
-  ),
-});
+const jsonLd = {
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  name: SITE.name,
+  url: SITE.url,
+  description: SITE.description,
+  applicationCategory: "MultimediaApplication",
+  operatingSystem: "Any (web browser)",
+  offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+};
 
 export default function Page() {
-  return <Editor />;
+  return (
+    <>
+      <EditorLoader />
+      <SeoContent />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+    </>
+  );
 }

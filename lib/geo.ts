@@ -100,6 +100,11 @@ export function buildCurve(a: XY, b: XY, bend: number, n = 120): Path {
       ]);
     }
   }
+  return pathFromPoints(pts);
+}
+
+/** A path along the given points (needs at least two). */
+export function pathFromPoints(pts: XY[]): Path {
   const cum = [0];
   for (let i = 1; i < pts.length; i++) {
     cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));

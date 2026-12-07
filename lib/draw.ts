@@ -261,7 +261,8 @@ function drawVehicle(
     ctx.rotate(wobble * 0.6);
   } else {
     if (dx < 0) ctx.scale(-1, 1);
-    ctx.rotate(clamp(Math.atan2(dy, Math.abs(dx)), -0.35, 0.35) + wobble);
+    // turn fully to the heading; mirror when heading left so wheels stay down
+    ctx.rotate(Math.atan2(dy, Math.abs(dx)) + wobble);
   }
   ctx.scale(icon / 24, icon / 24);
   ctx.translate(-12, -12);

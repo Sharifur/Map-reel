@@ -16,6 +16,7 @@ import MapStage, { type StageHandle } from "./MapStage";
 import PlaceSearch from "./PlaceSearch";
 import { haversineKm } from "@/lib/geo";
 import { MODE_ICON } from "@/lib/icons";
+import { fetchRoad, roadLegs, type RoadLine } from "@/lib/roads";
 import { buildTimeline } from "@/lib/timeline";
 import {
   ASPECTS,
@@ -58,6 +59,7 @@ export default function Editor() {
   const [settings, setSettings] = useState<Settings>({
     layout: "chain",
     secondsPerLeg: 3.5,
+    followRoads: false,
     lineColor: LINE_COLORS[0],
     aspect: "9:16",
   });
@@ -65,11 +67,36 @@ export default function Editor() {
   const stageRef = useRef<StageHandle>(null);
   const abortRef = useRef<AbortController | null>(null);
 
-  const { layout, secondsPerLeg, aspect, lineColor } = settings;
-  const timeline = useMemo(
-    () => buildTimeline(start, dests, { layout, secondsPerLeg, aspect }),
-    [start, dests, layout, secondsPerLeg, aspect],
-  );
+  const { layout, secondsPerLeg, aspect, lineColor, followRoads } = settings;
+
+  // Road geometry per leg. `null` means no road was found, so that leg keeps its curve.
+  const [roads, setRoads] = useState<Record<string, RoadLine | null>>({});
+  const wanted = useMemo(() => (followRoads ? roadLegs(start, dests, layout) : []), [followRoads, start, dests, layout]);
+  const loadingRoads = wanted.some((l) => !(l.key in roads));
+  const missingRoads = wanted.some((l) => roads[l.key] === null);
+
+  useEffect(() => {
+    const todo = wanted.filter((l) => !(l.key in roads));
+    if (!todo.length) return;
+    const ctrl = new AbortController();
+    for (const l of todo) {
+      fetchRoad(l.a, l.b, ctrl.signal)
+        .catch(() => null)
+        .then((line) => {
+          if (!ctrl.signal.aborted) setRoads((r) => ({ ...r, [l.key]: line }));
+        });
+    }
+    return () => ctrl.abort();
+  }, [wanted, roads]);
+
+  const timeline = useMemo(() => {
+    const found: Record<string, RoadLine> = {};
+    for (const l of wanted) {
+      const line = roads[l.key];
+      if (line) found[l.key] = line;
+    }
+    return buildTimeline(start, dests, { layout, secondsPerLeg, aspect }, found);
+  }, [start, dests, layout, secondsPerLeg, aspect, wanted, roads]);
   const spec = ASPECTS[aspect];
   const busy = exp.kind === "running";
 
@@ -126,7 +153,7 @@ export default function Editor() {
     return () => window.removeEventListener("beforeunload", warn);
   }, [busy]);
 
-  const canExport = !!timeline && dests.length > 0 && !busy;
+  const canExport = !!timeline && dests.length > 0 && !busy && !loadingRoads;
 
   return (
     <div className="flex h-dvh flex-col bg-[#efece6] text-stone-900 lg:flex-row">
@@ -172,9 +199,6 @@ export default function Editor() {
               </div>
             </div>
 
-            {!start ? (
-              <PlaceSearch placeholder="Search a start city" onPick={(p) => setStart({ ...p, id: uid() })} autoFocus disabled={busy} />
-            ) : (
               <ol className="relative">
                 <span
                   className="absolute bottom-6 left-[11px] top-6 border-l-2 border-dashed border-stone-300"
@@ -184,13 +208,17 @@ export default function Editor() {
                   <span className="absolute left-0 top-2.5 grid h-6 w-6 place-items-center rounded-full bg-[#151515] text-white ring-4 ring-[#faf9f6]">
                     <Icon path={mdiFlagVariant} size={13} />
                   </span>
-                  <PlaceCard
-                    label="Start"
-                    place={start}
-                    disabled={busy}
-                    onRename={(name) => setStart({ ...start, name })}
-                    onRemove={() => setStart(null)}
-                  />
+                  {start ? (
+                    <PlaceCard
+                      label="Start"
+                      place={start}
+                      disabled={busy}
+                      onRename={(name) => setStart({ ...start, name })}
+                      onRemove={() => setStart(null)}
+                    />
+                  ) : (
+                    <PlaceSearch placeholder="Search a start city" onPick={(p) => setStart({ ...p, id: uid() })} autoFocus disabled={busy} />
+                  )}
                 </li>
 
                 {dests.map((d, i) => (
@@ -203,7 +231,7 @@ export default function Editor() {
                     </span>
                     <div className="mb-1.5 flex items-center gap-1.5">
                       <span className="mr-0.5 text-[11px] text-stone-500">
-                        {layout === "hub" ? `from ${start.name} by` : "by"}
+                        {layout === "hub" && start ? `from ${start.name} by` : "by"}
                       </span>
                       {MODES.map((m) => (
                         <button
@@ -240,7 +268,6 @@ export default function Editor() {
                   <PlaceSearch placeholder="Add a destination" onPick={addDest} disabled={busy} />
                 </li>
               </ol>
-            )}
           </section>
 
           <section>
@@ -266,6 +293,23 @@ export default function Editor() {
                 </button>
               ))}
             </div>
+            <label className="mt-3 flex cursor-pointer items-start gap-2.5 text-sm text-stone-700">
+              <input
+                type="checkbox"
+                checked={followRoads}
+                disabled={busy}
+                onChange={(e) => set("followRoads", e.target.checked)}
+                className="mt-0.5 h-4 w-4 accent-[#151515]"
+              />
+              <span>
+                Follow roads
+                <span className="block text-xs text-stone-500">
+                  Bus, car and motorcycle routes drive along real roads. Best for short trips.
+                  {loadingRoads && " Finding roads…"}
+                  {!loadingRoads && missingRoads && " No road found for some routes, so they stay curved."}
+                </span>
+              </span>
+            </label>
           </section>
 
           <section>
@@ -275,8 +319,8 @@ export default function Editor() {
             </div>
             <input
               type="range"
-              min={1.5}
-              max={8}
+              min={1}
+              max={15}
               step={0.5}
               value={secondsPerLeg}
               disabled={busy}

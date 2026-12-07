@@ -5,6 +5,7 @@ import {
   clamp,
   constrainCam,
   fitCam,
+  pathFromPoints,
   lerp,
   pointAt,
   toMerc,
@@ -16,6 +17,7 @@ import {
   type Viewport,
   type XY,
 } from "./geo";
+import { roadKey, type RoadLine } from "./roads";
 import { clamp01, easeInCubic, easeInOutCubic, easeInOutSine, easeOutBack, easeOutCubic } from "./ease";
 
 // Seconds for each part of the video
@@ -99,6 +101,8 @@ export function buildTimeline(
   start: Place | null,
   dests: Destination[],
   settings: Pick<Settings, "layout" | "secondsPerLeg" | "aspect">,
+  /** Road geometry by roadKey. A leg without an entry falls back to the curve. */
+  roads: Record<string, RoadLine> = {},
 ): Timeline | null {
   if (!start) return null;
   const spec = ASPECTS[settings.aspect];
@@ -122,7 +126,16 @@ export function buildTimeline(
   const legs: Leg[] = dests.map((d, i) => {
     const from = hub ? 0 : i;
     const to = i + 1;
-    const path = buildCurve(stops[from].xy, stops[to].xy, d.mode === "air" ? 0.22 : 0.07);
+    const road = roads[roadKey(hub || i === 0 ? start : dests[i - 1], d)];
+    let path: Path;
+    if (road) {
+      // keep the road on the same side of the date line as its stops, and join it to the pins
+      const pts = road.map(([lng, lat]) => toMerc(lng, lat));
+      const shift = Math.round(stops[from].xy[0] - pts[0][0]);
+      path = pathFromPoints([stops[from].xy, ...pts.map<XY>(([x, y]) => [x + shift, y]), stops[to].xy]);
+    } else {
+      path = buildCurve(stops[from].xy, stops[to].xy, d.mode === "air" ? 0.22 : 0.07);
+    }
     return { from, to, mode: d.mode, path, fit: fitCam(path.bounds, view), t0: 0, t1: 0 };
   });
 

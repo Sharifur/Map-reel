@@ -20,6 +20,7 @@ export default function PlaceSearch({ placeholder, onPick, autoFocus, disabled }
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [active, setActive] = useState(0);
+  const [up, setUp] = useState(false);
   const boxRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -60,6 +61,14 @@ export default function PlaceSearch({ placeholder, onPick, autoFocus, disabled }
     document.addEventListener("mousedown", close);
     return () => document.removeEventListener("mousedown", close);
   }, []);
+
+  // open the list upward when there is not enough room below the field
+  useEffect(() => {
+    if (!open || !boxRef.current) return;
+    const r = boxRef.current.getBoundingClientRect();
+    const below = window.innerHeight - r.bottom;
+    setUp(below < 300 && r.top > below);
+  }, [open, results]);
 
   const pick = (p: Place) => {
     onPick(p);
@@ -102,7 +111,7 @@ export default function PlaceSearch({ placeholder, onPick, autoFocus, disabled }
       </label>
 
       {open && (results.length > 0 || error) && (
-        <ul className="absolute z-30 mt-1.5 max-h-72 w-full overflow-auto rounded-xl border border-stone-200 bg-white p-1 shadow-xl">
+        <ul className={`absolute z-30 max-h-72 w-full overflow-auto rounded-xl border border-stone-200 bg-white p-1 shadow-xl ${up ? "bottom-full mb-1.5" : "mt-1.5"}`}>
           {error && <li className="px-3 py-2 text-sm text-stone-500">{error}</li>}
           {results.map((r, i) => (
             <li key={r.id}>

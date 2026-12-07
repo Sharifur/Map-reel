@@ -1,11 +1,12 @@
-export type Mode = "air" | "train" | "bus" | "motorcycle";
+export type Mode = "air" | "train" | "bus" | "car" | "motorcycle";
 
-export const MODES: Mode[] = ["air", "train", "bus", "motorcycle"];
+export const MODES: Mode[] = ["air", "train", "bus", "car", "motorcycle"];
 
 export const MODE_LABEL: Record<Mode, string> = {
   air: "Air",
   train: "Train",
   bus: "Bus",
+  car: "Car",
   motorcycle: "Motorcycle",
 };
 
@@ -29,6 +30,8 @@ export type AspectKey = "9:16" | "16:9" | "1:1";
 export interface Settings {
   layout: RouteLayout;
   secondsPerLeg: number;
+  /** Bus, car and motorcycle legs follow real roads instead of a straight curve. */
+  followRoads: boolean;
   lineColor: string;
   aspect: AspectKey;
 }
